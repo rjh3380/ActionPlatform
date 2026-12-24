@@ -46,6 +46,7 @@ public sealed class AuctionThreePickAction : ActionBase
             // 空结果 = 当日无竞价数据（休市/节假日）的终态：标记完成避免后续班次每小时空扫全市场。
             // 若属数据延迟（如 09:25 刚结束时上游瞬时超时），上游以业务错误码 5002 抛异常表达 → 走异常路径不置位、按 RetryDelay 补推。
             _logger.LogWarning("[{ActionName}] 无可评分标的（无竞价成交额且流通市值的记录），标记当日完成", Name);
+            await _notifier.SendRichTextAsync("今日无三一票（09:25）", Array.Empty<RichTextLine>(), ct);
             MarkDailyDone();
             return;
         }
@@ -100,11 +101,11 @@ public sealed class AuctionThreePickAction : ActionBase
     /// <summary>
     /// 综合评分取前 count 只：评分 = 竞价金额 ÷ 流通市值（资金占流通盘比例），越大评分越高。
     /// 换算为百分制（比值 × 100，如金额 3.8 亿 / 市值 254 亿 → 1.50 分）。
-    /// 仅统计竞价金额大于 1 亿且流通市值大于 0 的标的（金额门槛过滤低关注标的，市值大于 0 避免除零）。
+    /// 仅统计竞价金额大于 1 亿且流通市值大于 0 且竞价换手大于3%的标的（金额门槛过滤低关注标的，市值大于 0 避免除零）。
     /// </summary>
     public static List<AuctionPickRank> RankTop(IEnumerable<AuctionSnapshotItem> items, int count)
     {
-        var valid = items.Where(s => s.AuctionAmount > 1_0000_0000m && s.FloatMarketCap > 0).ToList();
+        var valid = items.Where(s => s.AuctionAmount > 1_0000_0000m && s.FloatMarketCap > 0 && s.AuctionTurnoverPct >= 3m).ToList();
         if (valid.Count == 0)
         {
             return new List<AuctionPickRank>();
